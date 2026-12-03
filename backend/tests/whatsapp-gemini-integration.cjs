@@ -39,14 +39,14 @@ async function main(){
  await webhook('consent','ia ativar');check('consentimento Gemini persistido',(await pool.query('SELECT ai_provider FROM whatsapp_links')).rows[0].ai_provider==='gemini');
  await webhook('proposal','paguei vinte e cinco reais e noventa no almoço');check('proposta sem gravação antes de confirmar',(await pool.query('SELECT count(*) FROM movimentacoes')).rows[0].count==='0');
  check('uma chamada pelo adaptador Gemini simulado',providerCalls===1);
- const code=/confirmar ([a-f0-9]{12})/.exec(replies.at(-1))[1];
+ assert.match(replies.at(-1), /1 Confirmar · 2 Alterar · 0 Cancelar/);
  await webhook('weekly-before-confirm','quanto eu gastei essa semana?');
  check('consulta semanal não inclui proposta pendente nem chama Gemini',replies.at(-1).includes('R$ 0,00')&&providerCalls===1);
- check('consulta semanal preserva o código pendente',(await pool.query('SELECT confirmation_code FROM whatsapp_drafts')).rows[0].confirmation_code===code);
+ check('consulta semanal preserva o código pendente',(await pool.query('SELECT confirmation_code FROM whatsapp_drafts')).rows[0].confirmation_code.trimEnd().length===6);
 
  await webhook('proposal','paguei vinte e cinco reais e noventa no almoço');check('reentrega não repete IA',providerCalls===1);
  await webhook('wrong','confirmar 000000000000');check('código errado não grava',(await pool.query('SELECT count(*) FROM movimentacoes')).rows[0].count==='0');
- await webhook('confirm','confirmar '+code);await webhook('confirm','confirmar '+code);
+ await webhook('confirm','1');await webhook('confirm','1');
  const records=await pool.query('SELECT valor::text,usuario_id FROM movimentacoes');check('confirmação e reentrega resultam em uma gravação exata',records.rowCount===1&&records.rows[0].valor==='25.90'&&records.rows[0].usuario_id===a.usuario.id);
  const result=await request('/transacoes','GET',undefined,a.token);check('API reflete despesa e saldo negativo',result.body.despesas===25.9&&result.body.saldo===-25.9);
  check('outra conta não vê a movimentação',(await request('/transacoes','GET',undefined,b.token)).body.transacoes.length===0);

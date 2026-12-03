@@ -63,13 +63,14 @@ test('PostgreSQL: conversation survives restart, is bounded and isolated; correc
       assert.deepEqual(await history(0, ids[1]), []);
       repository = createRepository(pool); // No in-process memory is required.
       const proposal = await send(0, '350', 'one-proposal');
-      const oldCode = /confirmar ([a-f0-9]{12})/.exec(proposal)[1];
+      assert.match(proposal, /1 Confirmar · 2 Alterar · 0 Cancelar/);
+      const oldCode = (await pool.query('SELECT confirmation_code FROM whatsapp_drafts')).rows[0].confirmation_code.trimEnd();
       assert.equal(await send(0, '350', 'one-proposal'), undefined);
       assert.equal((await pool.query('SELECT count(*) FROM movimentacoes')).rows[0].count, '0');
       assert.doesNotMatch(JSON.stringify(await history(0)), new RegExp(oldCode));
       const corrected = await send(0, 'foi ontem');
-      assert.match(corrected, /código anterior não é mais válido/);
-      const newCode = /confirmar ([a-f0-9]{12})/.exec(corrected)[1];
+      assert.match(corrected, /Proposta atualizada/);
+      const newCode = (await pool.query('SELECT confirmation_code FROM whatsapp_drafts')).rows[0].confirmation_code.trimEnd();
       assert.notEqual(oldCode, newCode);
       await send(0, 'confirmar ' + oldCode);
       assert.equal((await pool.query('SELECT count(*) FROM movimentacoes')).rows[0].count, '0');

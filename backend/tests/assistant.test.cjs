@@ -93,11 +93,11 @@ test('WhatsApp requires linked account, explicit consent and budget before calli
   assert.match(await processMessage(db, message('paguei almoço'), opts), /ia ativar/);
   assert.equal(calls, 0);
   db.account = async () => null;
-  assert.match(await processMessage(db, message('ia ativar'), opts), /Vincule/);
+  assert.equal(await processMessage(db, message('ia ativar'), opts), null);
   assert.equal(calls, 0);
   db.account = async () => ({ usuario_id: 7 });
   assert.match(await processMessage(db, message('ia ativar'), opts), /IA ativada/);
-  assert.match(await processMessage(db, message('paguei almoço'), opts), /confirmar abcdef123456/);
+  assert.match(await processMessage(db, message('paguei almoço'), opts), /1 Confirmar · 2 Alterar · 0 Cancelar/);
   assert.equal(calls, 1); assert.equal(db.writes.length, 0);
   assert.match(await processMessage(db, message('confirmar abcdef123456'), opts), /cadastrada/);
   assert.equal(db.writes.length, 1); assert.equal(calls, 1);
@@ -154,10 +154,10 @@ test('signed HTTP webhook runs Gemini proposal and confirmation; duplicate deliv
     assert.equal(calls, 1); assert.equal(db.writes.length, 0);
     assert.equal((await post('proposal', 'paguei um almoço')).status, 200);
     assert.equal(calls, 1);
-    const code = /confirmar ([a-f0-9]{12})/.exec(replies.at(-1))[1];
-    assert.equal((await post('confirm', `confirmar ${code}`)).status, 200);
+    assert.match(replies.at(-1), /1 Confirmar · 2 Alterar · 0 Cancelar/);
+    assert.equal((await post('confirm', '1')).status, 200);
     assert.equal(db.writes.length, 1);
-    assert.equal((await post('confirm', `confirmar ${code}`)).status, 200);
+    assert.equal((await post('confirm', '1')).status, 200);
     assert.equal(db.writes.length, 1);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

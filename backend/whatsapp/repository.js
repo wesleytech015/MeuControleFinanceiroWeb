@@ -88,7 +88,7 @@ function createRepository(pool, aiProvider = 'gemini') {
           async draft(userId) {
             const { rows } = await db.query('SELECT payload, confirmation_code, expires_at FROM whatsapp_drafts WHERE usuario_id=$1', [userId]);
             const row = rows[0];
-            return row && { transaction: typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload, code: row.confirmation_code, expires_at: row.expires_at };
+            return row && { transaction: typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload, code: row.confirmation_code.trimEnd(), expires_at: row.expires_at };
           },
           async setDraft(userId, draft, code, expiresAt) {
             await db.query('INSERT INTO whatsapp_drafts (usuario_id, payload, confirmation_code, expires_at) VALUES ($1, $2, $3, $4) ON CONFLICT (usuario_id) DO UPDATE SET payload=EXCLUDED.payload, confirmation_code=EXCLUDED.confirmation_code, expires_at=EXCLUDED.expires_at', [userId, JSON.stringify(draft), code, expiresAt]);
@@ -117,7 +117,7 @@ function createRepository(pool, aiProvider = 'gemini') {
       });
     },
     async deliver(message, send) {
-      const claim = await pool.query(`UPDATE whatsapp_inbox SET sending_until=CURRENT_TIMESTAMP + INTERVAL '1 minute' WHERE message_id=$1 AND phone=$2 AND sent_at IS NULL AND reply IS NOT NULL AND received_at>CURRENT_TIMESTAMP - INTERVAL '15 minutes' AND (sending_until IS NULL OR sending_until<CURRENT_TIMESTAMP)`, [message.id, message.from]);
+      const claim = await pool.query(`UPDATE whatsapp_inbox SET sending_until=CURRENT_TIMESTAMP + INTERVAL '1 minute' WHERE message_id=$1 AND phone=$2 AND sent_at IS NULL AND reply IS NOT NULL AND EXISTS (SELECT 1 FROM whatsapp_links WHERE phone=$2) AND received_at>CURRENT_TIMESTAMP - INTERVAL '15 minutes' AND (sending_until IS NULL OR sending_until<CURRENT_TIMESTAMP)`, [message.id, message.from]);
       if (!claim.rowCount) return;
       try {
         const { rows } = await pool.query('SELECT reply FROM whatsapp_inbox WHERE message_id=$1 AND phone=$2', [message.id, message.from]);

@@ -30,7 +30,7 @@ test('weekly query uses only the linked account, never calls Gemini and preserve
   store.weeklyExpenses = async () => { throw Error('database unavailable'); };
   await assert.rejects(processMessage(store, message, options), /database unavailable/);
   store.account = async () => null;
-  assert.match(await processMessage(store, message, options), /Vincule/);
+  assert.equal(await processMessage(store, message, options), null);
 });
 
 test('weekly SQL is fixed, parameterized and filters ownership, expenses and exclusive date bounds', async () => {
