@@ -63,13 +63,13 @@ test('PostgreSQL: conversation survives restart, is bounded and isolated; correc
       assert.deepEqual(await history(0, ids[1]), []);
       repository = createRepository(pool); // No in-process memory is required.
       const proposal = await send(0, '350', 'one-proposal');
-      assert.match(proposal, /1 Confirmar · 2 Alterar · 0 Cancelar/);
+      assert.match(proposal.text, /Toque em Confirmar ou Cancelar/);
       const oldCode = (await pool.query('SELECT confirmation_code FROM whatsapp_drafts')).rows[0].confirmation_code.trimEnd();
       assert.equal(await send(0, '350', 'one-proposal'), undefined);
       assert.equal((await pool.query('SELECT count(*) FROM movimentacoes')).rows[0].count, '0');
       assert.doesNotMatch(JSON.stringify(await history(0)), new RegExp(oldCode));
       const corrected = await send(0, 'foi ontem');
-      assert.match(corrected, /Proposta atualizada/);
+      assert.match(corrected.text, /Proposta atualizada/);
       const newCode = (await pool.query('SELECT confirmation_code FROM whatsapp_drafts')).rows[0].confirmation_code.trimEnd();
       assert.notEqual(oldCode, newCode);
       await send(0, 'confirmar ' + oldCode);
@@ -79,7 +79,7 @@ test('PostgreSQL: conversation survives restart, is bounded and isolated; correc
       const records = (await pool.query('SELECT usuario_id,valor::text,descricao FROM movimentacoes')).rows;
       assert.deepEqual(records, [{ usuario_id: ids[0], valor: '350.00', descricao: 'pneu' }]);
       assert.deepEqual(await history(0), []);
-      for (let i = 0; i < 6; i++) await send(1, 'paguei almoço ' + i);
+      for (let i = 0; i < 6; i++) await send(1, 'paguei almoço da compra ' + String.fromCharCode(65 + i));
       assert.equal((await history(1)).length, 5);
       await pool.query("UPDATE whatsapp_links SET conversation_updated_at=CURRENT_TIMESTAMP - INTERVAL '16 minutes' WHERE usuario_id=$1", [ids[1]]);
       assert.deepEqual(await history(1), []);

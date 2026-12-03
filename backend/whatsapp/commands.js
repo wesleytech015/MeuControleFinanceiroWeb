@@ -34,10 +34,15 @@ function parseCommand(text, now = new Date(), timeZone = 'America/Sao_Paulo') {
   const [, kind, details] = entry;
 
   const currencyAmount = String.raw`(?:[0-9]{1,3}(?:\.[0-9]{3}){1,4}(?:,[0-9]{1,2})?|[0-9]{1,13}(?:[,.][0-9]{1,2})?)`;
-  const leading = new RegExp(String.raw`^(?:R\$\s*)?(${currencyAmount})\s+(?:reais\s+)?(?:com\s+)?(.+)$`, 'i').exec(details);
+  const leading = new RegExp(String.raw`^(?:R\$\s*)?(${currencyAmount})\s+(?:reais\s+)?(?:(?:com|de|por)\s+)?(.+)$`, 'i').exec(details);
   const trailing = new RegExp(String.raw`^(.+?)\s+(?:(R\$)\s*)?(${currencyAmount})(?:\s+reais)?$`, 'i').exec(details);
+  if (leading && trailing?.[2]) throw new Error('Encontrei dois valores. Qual deles devo usar? Reenvie a descrição com um único valor.');
   const useTrailing = trailing && (trailing[2] || !/^(?:R\$\s*)?[-+]?\d/i.test(details));
   if (!useTrailing && !leading) {
+    if (/^(?:R\$\s*)?\d+(?:[.,]\d+)*$/i.test(details)) {
+      throw new Error('Qual é a descrição do lançamento? Exemplo: Receita 100 de um serviço.');
+    }
+    if (!/\d/.test(details)) throw new Error('Qual foi o valor? Exemplo: Despesa Mercado R$ 35.');
     throw new Error('Para montar o lançamento, me diga a descrição e o valor. Exemplo: Receita Implantação R$ 2.000,00.');
   }
   const amount = useTrailing ? trailing[3] : leading[1];
@@ -47,8 +52,8 @@ function parseCommand(text, now = new Date(), timeZone = 'America/Sao_Paulo') {
   let categoria = null;
   const seen = new Set();
   for (const option of options) {
-    const pair = /^(categoria|data)=(.+)$/i.exec(option);
-    if (!pair || seen.has(pair[1].toLowerCase())) throw new Error(HELP);
+    const pair = /^(categoria|data)(?:\s*[:=]\s*|\s+)(.+)$/i.exec(option);
+    if (!pair || seen.has(pair[1].toLowerCase())) throw new Error('Use cada opção uma vez. Exemplo: | categoria Alimentação | data=03/12/2026.');
     const key = pair[1].toLowerCase();
     seen.add(key);
     if (key === 'categoria') categoria = pair[2].trim();
@@ -58,6 +63,7 @@ function parseCommand(text, now = new Date(), timeZone = 'America/Sao_Paulo') {
       data = `${date[3]}-${date[2]}-${date[1]}`;
     }
   }
+  if (!categoria && /\b(combust[ií]vel|gasolina|uber|ped[aá]gio)\b/i.test(description)) categoria = 'Transporte';
   if (!categoria && /\b(frutas?|almo[çc]o|jantar|mercado|lanche)\b/i.test(description)) categoria = 'Alimentação';
   return { kind: 'draft', transaction: validateTransaction({
     tipo: /^(receita|recebi)$/i.test(kind) ? 'receita' : 'despesa',
@@ -76,6 +82,6 @@ function localTime(now, timeZone) {
 }
 function draftReply(draft, now, timeZone) {
   const [year, month, day] = draft.data.split('-');
-  return `Confirme esta ${draft.tipo}: ${draft.descricao} · ${money(draft.valor)}\nData do lançamento: ${day}/${month}/${year} · Proposta às ${localTime(now, timeZone)}${draft.categoria ? ' · ' + draft.categoria : ''}\n\nDigite: ${DRAFT_MENU}. Válido por 10 min.`;
+  return `Confirme esta ${draft.tipo}: ${draft.descricao} · ${money(draft.valor)}\nData do lançamento: ${day}/${month}/${year} · Proposta às ${localTime(now, timeZone)}${draft.categoria ? ' · ' + draft.categoria : ''}\n\nToque em Confirmar ou Cancelar. Para alterar, digite 2. Válido por 10 min.`;
 }
 module.exports = { HELP, parseCommand, today, currentWeek, money, draftReply, localTime, DRAFT_TTL_MS, DRAFT_MENU };

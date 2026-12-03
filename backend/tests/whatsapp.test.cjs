@@ -42,6 +42,13 @@ test('parses structured and simple Portuguese commands without an AI provider', 
     assert.equal(transaction.tipo, 'receita');
   }
   assert.equal(parseCommand('Paguei mercado 35,90 reais', now).transaction.valor, '35.90');
+  assert.equal(parseCommand('recebi 100 de um serviço', now).transaction.descricao, 'um serviço');
+  assert.equal(parseCommand('gastei 20 com frutas', now).transaction.categoria, 'Alimentação');
+  assert.equal(parseCommand('despesa gasolina R$ 60', now).transaction.categoria, 'Transporte');
+  assert.equal(parseCommand('gastei 20 com frutas | categoria Feira', now).transaction.categoria, 'Feira');
+  assert.throws(() => parseCommand('Receita 100', now), /descrição/);
+  assert.throws(() => parseCommand('Despesa mercado', now), /Qual foi o valor/);
+  assert.throws(() => parseCommand('Receita 100 serviço R$ 200', now), /dois valores/);
   assert.equal(today(now), '2026-11-07');
   assert.equal(money('-9999999999999.99'), '-R$ 9.999.999.999.999,99');
 });
@@ -52,7 +59,7 @@ test('rejects ambiguous amounts, bad dates, duplicate fields and oversized messa
 });
 test('never writes before confirmation; confirms once and preserves exact amount', async () => {
   const db = store();
-  assert.match(await processMessage(db, message('despesa 15 frutas'), options), /1 Confirmar · 2 Alterar · 0 Cancelar/);
+  assert.match((await processMessage(db, message('despesa 15 frutas'), options)).text, /Toque em Confirmar ou Cancelar/);
   assert.equal(db.writes.length, 0);
   assert.match(await processMessage(db, message('confirmar aaaaaaaaaaaa'), options), /inválida/);
   assert.equal(db.writes.length, 0);
@@ -114,6 +121,14 @@ test('sender awaits a confirmed Graph response and never accepts HTTP success wi
   await send('5511999990000', 'Teste');
   assert.equal(call.url, 'https://graph.facebook.com/v99.0/123/messages');
   assert.equal(JSON.parse(call.options.body).text.body, 'Teste');
+  await send('5511999990000', { text: 'Proposta para conferir', code: 'abcdef123456' });
+  const interactive = JSON.parse(call.options.body);
+  assert.equal(interactive.type, 'interactive');
+  assert.equal(interactive.interactive.body.text, 'Proposta para conferir');
+  assert.deepEqual(interactive.interactive.action.buttons.map(button => button.reply), [
+    { id: 'confirm:abcdef123456', title: 'Confirmar' },
+    { id: 'cancel:abcdef123456', title: 'Cancelar' },
+  ]);
   await assert.rejects(createSender(config, async () => new Response('{}'))('5511999990000', 'Teste'));
 });
 
@@ -121,8 +136,8 @@ test('numbered menu displays local date and time and only saves after option 1',
   const db = store();
   const run = text => processMessage(db, message(text), options);
   const reply = await run('Receita Serviço R$ 210');
-  assert.match(reply, /Data do lançamento: 07\/11\/2026 · Proposta às 22:00/);
-  assert.match(reply, /1 Confirmar · 2 Alterar · 0 Cancelar/);
+  assert.match(reply.text, /Data do lançamento: 07\/11\/2026 · Proposta às 22:00/);
+  assert.match(reply.text, /Toque em Confirmar ou Cancelar/);
   assert.match(await run('2'), /Envie o lançamento completo/);
   assert.match(await run('1'), /Não há lançamento pendente/);
   await run('Receita Serviço R$ 211');

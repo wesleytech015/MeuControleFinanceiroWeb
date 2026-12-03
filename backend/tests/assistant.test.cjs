@@ -97,7 +97,7 @@ test('WhatsApp requires linked account, explicit consent and budget before calli
   assert.equal(calls, 0);
   db.account = async () => ({ usuario_id: 7 });
   assert.match(await processMessage(db, message('ia ativar'), opts), /IA ativada/);
-  assert.match(await processMessage(db, message('paguei almoço'), opts), /1 Confirmar · 2 Alterar · 0 Cancelar/);
+  assert.match((await processMessage(db, message('paguei almoço'), opts)).text, /Toque em Confirmar ou Cancelar/);
   assert.equal(calls, 1); assert.equal(db.writes.length, 0);
   assert.match(await processMessage(db, message('confirmar abcdef123456'), opts), /cadastrada/);
   assert.equal(db.writes.length, 1); assert.equal(calls, 1);
@@ -123,7 +123,7 @@ test('assistant failure is recoverable, never saves and does not bypass normal c
   await processMessage(db, message('ia ativar'), opts);
   const reply = await processMessage(db, message('paguei almoço'), opts);
   assert.match(reply, /Nada foi gravado/); assert.doesNotMatch(reply, /private-fixture/);
-  assert.match(await processMessage(db, message('despesa 15 frutas'), opts), /Confirme/);
+  assert.match((await processMessage(db, message('despesa 15 frutas'), opts)).text, /Confirme/);
   assert.equal(db.writes.length, 0);
 });
 
@@ -143,7 +143,9 @@ test('signed HTTP webhook runs Gemini proposal and confirmation; duplicate deliv
   app.use('/api/whatsapp', createWhatsAppRouter({ config, repository, assistant, send: async () => {}, authenticate: (_req, res) => res.sendStatus(401) }));
   const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   const post = async (id, text, signed = true) => {
-    const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: '123' }, messages: [{ id, from: '5511999990000', type: 'text', timestamp: String(Math.floor(Date.now() / 1000)), text: { body: text } }] } }] }] });
+    const content = typeof text === 'string' ? { type: 'text', text: { body: text } }
+      : { type: 'interactive', interactive: { type: 'button_reply', button_reply: text } };
+    const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: '123' }, messages: [{ id, from: '5511999990000', timestamp: String(Math.floor(Date.now() / 1000)), ...content }] } }] }] });
     return fetch(`http://127.0.0.1:${server.address().port}/api/whatsapp/webhook`, { method: 'POST', body,
       headers: { 'Content-Type': 'application/json', ...(signed ? { 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', config.appSecret).update(body).digest('hex') } : {}) } });
   };
@@ -154,10 +156,13 @@ test('signed HTTP webhook runs Gemini proposal and confirmation; duplicate deliv
     assert.equal(calls, 1); assert.equal(db.writes.length, 0);
     assert.equal((await post('proposal', 'paguei um almoço')).status, 200);
     assert.equal(calls, 1);
-    assert.match(replies.at(-1), /1 Confirmar · 2 Alterar · 0 Cancelar/);
-    assert.equal((await post('confirm', '1')).status, 200);
+    assert.match(replies.at(-1).text, /Toque em Confirmar ou Cancelar/);
+    assert.equal((await post('old-click', { id: 'cancel:000000000000' })).status, 200);
+    assert.equal(db.writes.length, 0);
+    const button = { id: 'confirm:' + replies.at(-2).code };
+    assert.equal((await post('confirm', button)).status, 200);
     assert.equal(db.writes.length, 1);
-    assert.equal((await post('confirm', '1')).status, 200);
+    assert.equal((await post('confirm', button)).status, 200);
     assert.equal(db.writes.length, 1);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

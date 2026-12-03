@@ -26,20 +26,39 @@ function messages(body, phoneNumberId) {
       const value = change.value;
       if (change.field !== 'messages' || value?.metadata?.phone_number_id !== phoneNumberId) continue;
       for (const message of Array.isArray(value.messages) ? value.messages : []) {
-        if (message.type !== 'text' || typeof message.text?.body !== 'string' || !/^\d{10,15}$/.test(message.from)
+        const button = message.type === 'interactive' && message.interactive?.type === 'button_reply'
+          ? /^(confirm|cancel):([a-f0-9]{12})$/.exec(message.interactive.button_reply?.id ?? '') : null;
+        const text = message.type === 'text' ? message.text?.body : null;
+        if ((!button && typeof text !== 'string') || !/^\d{10,15}$/.test(message.from)
           || typeof message.id !== 'string' || !message.id.length || message.id.length > 191 || !/^\d+$/.test(message.timestamp)) continue;
-        found.push({ id: message.id, from: message.from, text: message.text.body, timestamp: message.timestamp });
+        const event = { id: message.id, from: message.from, text, timestamp: message.timestamp };
+        if (button) event.action = { kind: button[1], code: button[2] };
+        found.push(event);
       }
     }
   }
   return found;
 }
 function createSender(config, request = fetch) {
-  return async (to, text) => {
+  return async (to, reply) => {
+    const payload = typeof reply === 'string'
+      ? { type: 'text', text: { body: reply } }
+      : {
+        type: 'interactive',
+        interactive: {
+          type: 'button', body: { text: reply.text },
+          action: {
+            buttons: [
+              { type: 'reply', reply: { id: `confirm:${reply.code}`, title: 'Confirmar' } },
+              { type: 'reply', reply: { id: `cancel:${reply.code}`, title: 'Cancelar' } },
+            ],
+          },
+        },
+      };
     const response = await request(`https://graph.facebook.com/${config.version}/${config.phoneNumberId}/messages`, {
       method: 'POST', signal: AbortSignal.timeout(8000),
       headers: { Authorization: `Bearer ${config.accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text } }),
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, ...payload }),
     });
     if (!response.ok) throw new Error('Não foi possível entregar a resposta pelo WhatsApp.');
     const result = await response.json();

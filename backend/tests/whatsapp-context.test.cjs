@@ -60,7 +60,7 @@ test('a missing amount can be completed on the next message; save belongs to the
   });
   const opts = { ...options, assistant, confirmationCode: () => 'abcdef123456' };
   assert.match(await processMessage(db, message('paguei um pneu'), opts), /mais informações/);
-  assert.match(await processMessage(db, message('300'), opts), /1 Confirmar · 2 Alterar · 0 Cancelar/);
+  assert.match((await processMessage(db, message('300'), opts)).text, /Toque em Confirmar ou Cancelar/);
   assert.equal(db.writes.length, 0);
   assert.match(await processMessage(db, message('confirmar abcdef123456'), opts), /cadastrada/);
   assert.equal(db.writes.length, 1); assert.equal(db.writes[0].id, 7); assert.equal(db.writes[0].valor, '300.00');
@@ -75,7 +75,7 @@ test('pending correction changes the proposal and invalidates the previous confi
   const opts = { ...options, assistant, confirmationCode: () => ++count === 1 ? '111111111111' : '222222222222' };
   await processMessage(db, message('despesa 300 pneu'), opts);
   const reply = await processMessage(db, message('na verdade o valor era 350'), opts);
-  assert.match(reply, /Proposta atualizada/); assert.match(reply, /1 Confirmar · 2 Alterar · 0 Cancelar/);
+  assert.match(reply.text, /Proposta atualizada/); assert.match(reply.text, /Toque em Confirmar ou Cancelar/);
   assert.match(await processMessage(db, message('confirmar 111111111111'), opts), /inválida/);
   assert.equal(db.writes.length, 0);
   await processMessage(db, message('confirmar 222222222222'), opts);

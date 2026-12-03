@@ -4,7 +4,7 @@ const { continuation } = require('../assistant/context');
 
 // The repository executes this handler inside the same transaction as the inbox journal.
 // No login token or conversation state is kept in the function instance.
-async function processMessage(store, message, { now = new Date(), timeZone = 'America/Sao_Paulo', assistant = null, aiProvider = 'gemini', confirmationCode = () => randomBytes(3).toString('hex') } = {}) {
+async function processMessage(store, message, { now = new Date(), timeZone = 'America/Sao_Paulo', assistant = null, aiProvider = 'gemini', confirmationCode = () => randomBytes(6).toString('hex') } = {}) {
   const providerName = aiProvider === 'qwen' ? 'Alibaba Cloud Qwen' : 'Google Gemini';
   const timestamp = Number(message.timestamp) * 1000;
   if (!Number.isFinite(timestamp) || timestamp > now.getTime() + 60000 || timestamp < now.getTime() - 15 * 60000) {
@@ -13,7 +13,7 @@ async function processMessage(store, message, { now = new Date(), timeZone = 'Am
   let command;
   let account;
   const menuOption = typeof message.text === 'string' && /^[012]$/.test(message.text.trim()) ? message.text.trim() : null;
-  try { command = menuOption === null ? parseCommand(message.text, now, timeZone) : { kind: 'menu' }; }
+  try { command = message.action ?? (menuOption === null ? parseCommand(message.text, now, timeZone) : { kind: 'menu' }); }
   catch (error) {
     account = await store.account(message.from);
     if (!account) return null;
@@ -21,6 +21,7 @@ async function processMessage(store, message, { now = new Date(), timeZone = 'Am
       return `Digite: ${DRAFT_MENU}.`;
     }
     if (typeof message.text !== 'string' || message.text.length > 600) return HELP;
+    if (error.message !== HELP && /^(receita|despesa)\b/i.test(message.text.trim())) return error.message;
     if (/^ia (ativar|desativar)$/i.test(message.text.trim())) command = { kind: message.text.trim().toLowerCase() };
     else if (assistant && !/^(vincular|confirmar|sim)\b/i.test(message.text.trim()) && !/^(despesa|receita|compra|gastei|recebi)\s+(?:R\$\s*)?[-\d]/i.test(message.text.trim())) command = { kind: 'free' };
     else return error.message;
@@ -71,6 +72,12 @@ async function processMessage(store, message, { now = new Date(), timeZone = 'Am
         : 'Tudo certo, o lançamento foi cancelado.';
     }
   }
+  if (command.kind === 'cancel') {
+    if (!activePending || pending.code !== command.code) return 'Esta proposta já foi resolvida ou expirou.';
+    await store.clearDraft(account.usuario_id);
+    if (store.clearConversation) await store.clearConversation(account.usuario_id);
+    return 'Tudo certo, o lançamento foi cancelado.';
+  }
   if (command.kind === 'confirm' || menuOption === '1') {
     if (!activePending || (command.kind === 'confirm' && pending.code !== command.code)) return 'Confirmação inválida ou expirada. Envie o lançamento novamente.';
     await store.save(account.usuario_id, pending.transaction);
@@ -78,11 +85,11 @@ async function processMessage(store, message, { now = new Date(), timeZone = 'Am
     if (store.clearConversation) await store.clearConversation(account.usuario_id);
     const date = pending.transaction.data.split('-').reverse().join('/');
     const registeredDate = new Intl.DateTimeFormat('pt-BR', { timeZone, dateStyle: 'short' }).format(now);
-    return `${pending.transaction.tipo === 'receita' ? 'Receita' : 'Despesa'} cadastrada: ${pending.transaction.descricao} · ${money(pending.transaction.valor)}.\nData do lançamento: ${date} · Registro em ${registeredDate} às ${localTime(now, timeZone)}.`;
+    return `✅ ${pending.transaction.tipo === 'receita' ? 'Receita' : 'Despesa'} cadastrada: ${pending.transaction.descricao} · ${money(pending.transaction.valor)}.\nData do lançamento: ${date} · Registro em ${registeredDate} às ${localTime(now, timeZone)}.`;
   }
   const correcting = !!activePending && command.kind === 'free' && continuation(message.text);
   let remember = false;
-  if (activePending && !correcting) return `Já existe um lançamento pendente. Digite: ${DRAFT_MENU}.`;
+  if (activePending && !correcting) return 'Já existe um lançamento pendente. Use os botões da última proposta ou digite 2 para alterar.';
   if (command.kind === 'free') {
     if (!await store.aiConsent(account.usuario_id)) return `A IA é opcional. ia ativar autoriza enviar mensagens livres ao ${providerName}. Não envie dados sensíveis. Comandos estruturados continuam disponíveis.`;
     if (!await store.consumeAiBudget(account.usuario_id)) return 'Limite da IA atingido nesta hora. Use receita, despesa ou resumo; tente a IA mais tarde.';
@@ -103,6 +110,6 @@ async function processMessage(store, message, { now = new Date(), timeZone = 'Am
   await store.setDraft(account.usuario_id, command.transaction, code, new Date(now.getTime() + DRAFT_TTL_MS));
   const reply = (correcting ? 'Proposta atualizada. Confira os novos dados.\n' : '') + draftReply(command.transaction, now, timeZone);
   if (remember && store.appendConversation) await store.appendConversation(account.usuario_id, message.text, reply);
-  return reply;
+  return { text: reply, code };
 }
 module.exports = { processMessage };

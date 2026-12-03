@@ -89,7 +89,7 @@ async function main() {
     const command = envelope('compra 15 reais frutas');
     await post(command);
     check(await count() === 0, 'Proposta não pode gravar.');
-    assert.match(replies.at(-1), /1 Confirmar · 2 Alterar · 0 Cancelar/);
+    assert.match(replies.at(-1).text, /Toque em Confirmar ou Cancelar/);
     await post(command);
     check(await count() === 0, 'Reentrega de proposta não pode gravar.');
     const confirmation = envelope('1');

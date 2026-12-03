@@ -1,6 +1,7 @@
 const { createHash, randomBytes } = require('node:crypto');
 const { validateTransaction } = require('../validation/transacao');
 const { sanitizeHistory } = require('../assistant/context');
+const INTERACTIVE_REPLY = 'whatsapp:draft:';
 const hash = value => createHash('sha256').update(value).digest('hex');
 function phone(value) {
   if (typeof value !== 'string' || !/^\+?[1-9]\d{9,14}$/.test(value)) throw new Error('Informe o número com DDI e DDD, somente dígitos, sem espaços.');
@@ -113,7 +114,7 @@ function createRepository(pool, aiProvider = 'gemini') {
           },
         };
         const reply = await handler(store, message);
-        await db.query('UPDATE whatsapp_inbox SET reply=$1 WHERE message_id=$2', [reply, message.id]);
+        await db.query('UPDATE whatsapp_inbox SET reply=$1 WHERE message_id=$2', [(reply && (typeof reply === 'object' || reply.startsWith(INTERACTIVE_REPLY))) ? INTERACTIVE_REPLY + JSON.stringify(reply) : reply, message.id]);
       });
     },
     async deliver(message, send) {
@@ -121,7 +122,8 @@ function createRepository(pool, aiProvider = 'gemini') {
       if (!claim.rowCount) return;
       try {
         const { rows } = await pool.query('SELECT reply FROM whatsapp_inbox WHERE message_id=$1 AND phone=$2', [message.id, message.from]);
-        await send(message.from, rows[0].reply);
+        const { reply } = rows[0];
+        await send(message.from, reply.startsWith(INTERACTIVE_REPLY) ? JSON.parse(reply.slice(INTERACTIVE_REPLY.length)) : reply);
         await pool.query('UPDATE whatsapp_inbox SET sent_at=CURRENT_TIMESTAMP, sending_until=NULL WHERE message_id=$1', [message.id]);
       } catch (error) {
         await pool.query('UPDATE whatsapp_inbox SET sending_until=NULL WHERE message_id=$1', [message.id]);
