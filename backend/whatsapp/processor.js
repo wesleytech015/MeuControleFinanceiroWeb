@@ -43,7 +43,7 @@ async function processMessage(store, message, { now = new Date(), timeZone = 'Am
     await store.setAiConsent(account.usuario_id, enabled);
     return enabled ? `IA ativada. Mensagens livres serão enviadas ao ${providerName}. Não envie dados sensíveis. Use ia desativar para interromper. Toda gravação ainda exige confirmação.` : `IA desativada. Mensagens livres não serão enviadas ao ${providerName}.`;
   }
-  if (command.kind === 'ajuda') return HELP + ` IA opcional: ia ativar autoriza enviar mensagens livres ao ${providerName}; ia desativar interrompe.`;
+  if (command.kind === 'ajuda') return HELP + ' Para consultar um período, envie relatório diário, semanal, mensal ou anual.' + ` IA opcional: ia ativar autoriza enviar mensagens livres ao ${providerName}; ia desativar interrompe.`;
   if (command.kind === 'cancelar') {
     await store.clearDraft(account.usuario_id);
     if (store.clearConversation) await store.clearConversation(account.usuario_id);
@@ -52,6 +52,15 @@ async function processMessage(store, message, { now = new Date(), timeZone = 'Am
   if (command.kind === 'resumo') {
     const totals = await store.totals(account.usuario_id);
     return `Todo o período: receitas ${money(totals.receitas)}; despesas ${money(totals.despesas)}; saldo das movimentações ${money(totals.saldo)}. Não representa saldo bancário.`;
+  }
+  if (command.kind === 'report') {
+    const { period, frequency } = command;
+    const labels = { diario: 'diário', semanal: 'semanal', mensal: 'mensal', anual: 'anual' };
+    const totals = await store.totals(account.usuario_id, period);
+    const displayDate = date => date.split('-').reverse().join('/');
+    const range = period.start === period.through ? displayDate(period.start)
+      : `${displayDate(period.start)} a ${displayDate(period.through)}`;
+    return `Relatório ${labels[frequency]} · ${range}\nReceitas: ${money(totals.receitas)}\nDespesas: ${money(totals.despesas)}\nSaldo das movimentações: ${money(totals.saldo)}`;
   }
   if (command.kind === 'weekly_expenses') {
     const total = await store.weeklyExpenses(account.usuario_id, command.period);
