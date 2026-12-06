@@ -1,4 +1,4 @@
-// Opt-in local rehearsal: disposable PostgreSQL, real application SQL/HTTP, simulated providers.
+// Ensaio local com ativação explícita: PostgreSQL descartável, SQL e HTTP reais da aplicação e provedores simulados.
 const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');
 const {randomBytes,createHmac}=require('node:crypto');const {spawnSync}=require('node:child_process');
 const backend=path.resolve(__dirname,'..');const root=path.resolve(backend,'..');

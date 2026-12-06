@@ -18,7 +18,7 @@ function createGemini(config, request = fetch) {
           contents: [{ role: 'user', parts: [{ text: JSON.stringify(input) }] }],
           generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens: 1024 } }),
       });
-      // No automatic retries: quota errors and failures must not multiply provider calls.
+      // O cliente não faz novas tentativas automaticamente, para evitar chamadas adicionais ao provedor após erros de cota ou outras falhas.
       if (!response.ok) throw new Error('provider');
       const body = await response.json();
       const candidate = body.candidates?.[0];
@@ -27,7 +27,7 @@ function createGemini(config, request = fetch) {
       if (!text || text.length > 12000) throw new Error('invalid');
       return JSON.parse(text);
     } catch {
-      // Never propagate provider bodies, keys or prompts to callers/logs.
+      // Nunca repasse corpos de resposta, chaves ou prompts do provedor ao código chamador ou aos logs.
       throw new Error('Assistente indisponível. Use os comandos de receita/despesa ou tente mais tarde.');
     } finally { clearTimeout(timer); }
   };

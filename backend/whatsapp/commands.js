@@ -6,15 +6,20 @@ function today(now = new Date(), timeZone = 'America/Sao_Paulo') {
   const part = key => parts.find(item => item.type === key).value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
-// Calendar arithmetic uses UTC only after resolving the user's local date.
-// Monday starts the week; the exclusive bound is tomorrow, excluding future entries.
-function currentWeek(now = new Date(), timeZone = 'America/Sao_Paulo') {
+// Os cálculos de calendário usam UTC somente após determinar a data local do usuário.
+// A semana começa na segunda-feira. O intervalo termina antes de amanhã, excluindo lançamentos futuros.
+function currentPeriod(period, now = new Date(), timeZone = 'America/Sao_Paulo') {
   const date = today(now, timeZone);
   const start = new Date(date + 'T00:00:00Z');
   const end = new Date(start);
-  start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+  if (period === 'semanal') start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+  if (period === 'mensal') start.setUTCDate(1);
+  if (period === 'anual') start.setUTCMonth(0, 1);
   end.setUTCDate(end.getUTCDate() + 1);
   return { start: start.toISOString().slice(0, 10), endExclusive: end.toISOString().slice(0, 10), through: date };
+}
+function currentWeek(now, timeZone) {
+  return currentPeriod('semanal', now, timeZone);
 }
 function parseCommand(text, now = new Date(), timeZone = 'America/Sao_Paulo') {
   if (typeof text !== 'string' || !text.trim() || text.length > 600) throw new Error(HELP);
@@ -23,6 +28,8 @@ function parseCommand(text, now = new Date(), timeZone = 'America/Sao_Paulo') {
   if (/^(?:quanto (?:eu )?gastei (?:essa|esta|nesta) semana|(?:meus )?gastos (?:dessa|desta|da) semana)$/.test(question)) {
     return { kind: 'weekly_expenses', period: currentWeek(now, timeZone) };
   }
+  const report = /^relatorio (diario|semanal|mensal|anual)$/.exec(question);
+  if (report) return { kind: 'report', frequency: report[1], period: currentPeriod(report[1], now, timeZone) };
   if (/^(ajuda|resumo|cancelar)$/i.test(input)) return { kind: input.toLowerCase() };
   const link = /^vincular ([a-f0-9]{32})$/i.exec(input);
   if (link) return { kind: 'link', code: link[1].toLowerCase() };
@@ -84,4 +91,4 @@ function draftReply(draft, now, timeZone) {
   const [year, month, day] = draft.data.split('-');
   return `Confirme esta ${draft.tipo}: ${draft.descricao} · ${money(draft.valor)}\nData do lançamento: ${day}/${month}/${year} · Proposta às ${localTime(now, timeZone)}${draft.categoria ? ' · ' + draft.categoria : ''}\n\nToque em Confirmar ou Cancelar. Para alterar, digite 2. Válido por 10 min.`;
 }
-module.exports = { HELP, parseCommand, today, currentWeek, money, draftReply, localTime, DRAFT_TTL_MS, DRAFT_MENU };
+module.exports = { HELP, parseCommand, today, currentPeriod, currentWeek, money, draftReply, localTime, DRAFT_TTL_MS, DRAFT_MENU };
