@@ -91,4 +91,4 @@ function draftReply(draft, now, timeZone) {
   const [year, month, day] = draft.data.split('-');
   return `Confirme esta ${draft.tipo}: ${draft.descricao} · ${money(draft.valor)}\nData do lançamento: ${day}/${month}/${year} · Proposta às ${localTime(now, timeZone)}${draft.categoria ? ' · ' + draft.categoria : ''}\n\nToque em Confirmar ou Cancelar. Para alterar, digite 2. Válido por 10 min.`;
 }
-module.exports = { HELP, parseCommand, today, currentWeek, money, draftReply, localTime, DRAFT_TTL_MS, DRAFT_MENU };
+module.exports = { HELP, parseCommand, today, currentPeriod, currentWeek, money, draftReply, localTime, DRAFT_TTL_MS, DRAFT_MENU };

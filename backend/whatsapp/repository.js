@@ -106,14 +106,7 @@ function createRepository(pool, aiProvider = 'gemini') {
             [userId, period.start, period.endExclusive]);
             return rows[0].total;
           },
-          async totals(userId, period) {
-            const dateFilter = period ? ' AND data >= $2::date AND data < $3::date' : '';
-            const params = period ? [userId, period.start, period.endExclusive] : [userId];
-            const { rows } = await db.query(`SELECT CAST(COALESCE(SUM(CASE WHEN tipo='receita' THEN valor ELSE 0 END),0) AS DECIMAL(30,2)) receitas,
-              CAST(COALESCE(SUM(CASE WHEN tipo='despesa' THEN valor ELSE 0 END),0) AS DECIMAL(30,2)) despesas,
-              CAST(COALESCE(SUM(CASE WHEN tipo='receita' THEN valor ELSE -valor END),0) AS DECIMAL(30,2)) saldo FROM movimentacoes WHERE usuario_id=$1${dateFilter}`, params);
-            return rows[0];
-          },
+          totals: (userId, period) => require('../services/financialReport').totals(db, userId, period),
         };
         const reply = await handler(store, message);
         await db.query('UPDATE whatsapp_inbox SET reply=$1 WHERE message_id=$2', [(reply && (typeof reply === 'object' || reply.startsWith(INTERACTIVE_REPLY))) ? INTERACTIVE_REPLY + JSON.stringify(reply) : reply, message.id]);
