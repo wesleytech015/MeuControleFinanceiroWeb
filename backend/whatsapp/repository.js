@@ -1,6 +1,7 @@
 const { createHash, randomBytes } = require('node:crypto');
 const { validateTransaction } = require('../validation/transacao');
 const { sanitizeHistory } = require('../assistant/context');
+const INTERACTIVE_REPLY = 'whatsapp:draft:';
 const hash = value => createHash('sha256').update(value).digest('hex');
 function phone(value) {
   if (typeof value !== 'string' || !/^\+?[1-9]\d{9,14}$/.test(value)) throw new Error('Informe o número com DDI e DDD, somente dígitos, sem espaços.');
@@ -88,7 +89,7 @@ function createRepository(pool, aiProvider = 'gemini') {
           async draft(userId) {
             const { rows } = await db.query('SELECT payload, confirmation_code, expires_at FROM whatsapp_drafts WHERE usuario_id=$1', [userId]);
             const row = rows[0];
-            return row && { transaction: typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload, code: row.confirmation_code, expires_at: row.expires_at };
+            return row && { transaction: typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload, code: row.confirmation_code.trimEnd(), expires_at: row.expires_at };
           },
           async setDraft(userId, draft, code, expiresAt) {
             await db.query('INSERT INTO whatsapp_drafts (usuario_id, payload, confirmation_code, expires_at) VALUES ($1, $2, $3, $4) ON CONFLICT (usuario_id) DO UPDATE SET payload=EXCLUDED.payload, confirmation_code=EXCLUDED.confirmation_code, expires_at=EXCLUDED.expires_at', [userId, JSON.stringify(draft), code, expiresAt]);
@@ -105,23 +106,19 @@ function createRepository(pool, aiProvider = 'gemini') {
             [userId, period.start, period.endExclusive]);
             return rows[0].total;
           },
-          async totals(userId) {
-            const { rows } = await db.query(`SELECT CAST(COALESCE(SUM(CASE WHEN tipo='receita' THEN valor ELSE 0 END),0) AS DECIMAL(30,2)) receitas,
-              CAST(COALESCE(SUM(CASE WHEN tipo='despesa' THEN valor ELSE 0 END),0) AS DECIMAL(30,2)) despesas,
-              CAST(COALESCE(SUM(CASE WHEN tipo='receita' THEN valor ELSE -valor END),0) AS DECIMAL(30,2)) saldo FROM movimentacoes WHERE usuario_id=$1`, [userId]);
-            return rows[0];
-          },
+          totals: (userId, period) => require('../services/financialReport').totals(db, userId, period),
         };
         const reply = await handler(store, message);
-        await db.query('UPDATE whatsapp_inbox SET reply=$1 WHERE message_id=$2', [reply, message.id]);
+        await db.query('UPDATE whatsapp_inbox SET reply=$1 WHERE message_id=$2', [(reply && (typeof reply === 'object' || reply.startsWith(INTERACTIVE_REPLY))) ? INTERACTIVE_REPLY + JSON.stringify(reply) : reply, message.id]);
       });
     },
     async deliver(message, send) {
-      const claim = await pool.query(`UPDATE whatsapp_inbox SET sending_until=CURRENT_TIMESTAMP + INTERVAL '1 minute' WHERE message_id=$1 AND phone=$2 AND sent_at IS NULL AND reply IS NOT NULL AND received_at>CURRENT_TIMESTAMP - INTERVAL '15 minutes' AND (sending_until IS NULL OR sending_until<CURRENT_TIMESTAMP)`, [message.id, message.from]);
+      const claim = await pool.query(`UPDATE whatsapp_inbox SET sending_until=CURRENT_TIMESTAMP + INTERVAL '1 minute' WHERE message_id=$1 AND phone=$2 AND sent_at IS NULL AND reply IS NOT NULL AND EXISTS (SELECT 1 FROM whatsapp_links WHERE phone=$2) AND received_at>CURRENT_TIMESTAMP - INTERVAL '15 minutes' AND (sending_until IS NULL OR sending_until<CURRENT_TIMESTAMP)`, [message.id, message.from]);
       if (!claim.rowCount) return;
       try {
         const { rows } = await pool.query('SELECT reply FROM whatsapp_inbox WHERE message_id=$1 AND phone=$2', [message.id, message.from]);
-        await send(message.from, rows[0].reply);
+        const { reply } = rows[0];
+        await send(message.from, reply.startsWith(INTERACTIVE_REPLY) ? JSON.parse(reply.slice(INTERACTIVE_REPLY.length)) : reply);
         await pool.query('UPDATE whatsapp_inbox SET sent_at=CURRENT_TIMESTAMP, sending_until=NULL WHERE message_id=$1', [message.id]);
       } catch (error) {
         await pool.query('UPDATE whatsapp_inbox SET sending_until=NULL WHERE message_id=$1', [message.id]);

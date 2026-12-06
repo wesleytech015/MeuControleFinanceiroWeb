@@ -27,17 +27,39 @@ test('parses structured and simple Portuguese commands without an AI provider', 
   assert.deepEqual(draft.transaction, { tipo: 'despesa', valor: '15.00', descricao: 'frutas', data: '2026-11-07', categoria: 'Alimentação', forma_pagamento: null });
   assert.equal(parseCommand('recebi R$ 500,50 trabalho | data=29/02/2024 | categoria=Freelance', now).transaction.tipo, 'receita');
   assert.equal(parseCommand('gastei 35,90 com almoço', now).transaction.descricao, 'almoço');
+  const trailing = parseCommand('Receita Implantação TEF R$ 210', now).transaction;
+  assert.equal(trailing.descricao, 'Implantação TEF');
+  assert.equal(trailing.valor, '210.00');
+  assert.equal(trailing.tipo, 'receita');
+  for (const text of [
+    'Receita Implantação de Sistema 2000;',
+    'Receita 2.000,00 Implantação de Sistema;',
+    'Recebi Implantação de Sistema R$ 2.000,00.',
+  ]) {
+    const transaction = parseCommand(text, now).transaction;
+    assert.equal(transaction.descricao, 'Implantação de Sistema');
+    assert.equal(transaction.valor, '2000.00');
+    assert.equal(transaction.tipo, 'receita');
+  }
+  assert.equal(parseCommand('Paguei mercado 35,90 reais', now).transaction.valor, '35.90');
+  assert.equal(parseCommand('recebi 100 de um serviço', now).transaction.descricao, 'um serviço');
+  assert.equal(parseCommand('gastei 20 com frutas', now).transaction.categoria, 'Alimentação');
+  assert.equal(parseCommand('despesa gasolina R$ 60', now).transaction.categoria, 'Transporte');
+  assert.equal(parseCommand('gastei 20 com frutas | categoria Feira', now).transaction.categoria, 'Feira');
+  assert.throws(() => parseCommand('Receita 100', now), /descrição/);
+  assert.throws(() => parseCommand('Despesa mercado', now), /Qual foi o valor/);
+  assert.throws(() => parseCommand('Receita 100 serviço R$ 200', now), /dois valores/);
   assert.equal(today(now), '2026-11-07');
   assert.equal(money('-9999999999999.99'), '-R$ 9.999.999.999.999,99');
 });
 test('rejects ambiguous amounts, bad dates, duplicate fields and oversized messages', () => {
-  for (const text of ['despesa 1.250,50 mercado', 'despesa 0 frutas', 'despesa -15 frutas', 'despesa 1,234 frutas',
+  for (const text of ['despesa 1.25.0,50 mercado', 'despesa 0 frutas', 'despesa -15 frutas', 'despesa 1,234 frutas',
     'despesa 20 frutas | data=29/02/2026', 'despesa 20 frutas | data=07/11', 'receita 20 teste | categoria=A | categoria=B',
     'despesa 20 frutas | usuario_id=9', 'x'.repeat(601)]) assert.throws(() => parseCommand(text, now));
 });
 test('never writes before confirmation; confirms once and preserves exact amount', async () => {
   const db = store();
-  assert.match(await processMessage(db, message('despesa 15 frutas'), options), /confirmar abcdef123456/);
+  assert.match((await processMessage(db, message('despesa 15 frutas'), options)).text, /Toque em Confirmar ou Cancelar/);
   assert.equal(db.writes.length, 0);
   assert.match(await processMessage(db, message('confirmar aaaaaaaaaaaa'), options), /inválida/);
   assert.equal(db.writes.length, 0);
@@ -60,8 +82,12 @@ test('pending draft cannot be silently replaced; cancellation and expiry do not 
 });
 test('unlinked phone cannot read totals or save, and old messages cannot execute', async () => {
   const db = store(); db.account = async () => null;
-  assert.match(await processMessage(db, message('resumo'), options), /Vincule/);
-  assert.match(await processMessage(db, { ...message('resumo'), timestamp: '1' }, options), /antiga/);
+  for (const text of ['Olá', 'resumo', 'Confirmar', 'Receita Implantação TEF R$ 210', 'vincular ' + 'a'.repeat(32)]) {
+    assert.equal(await processMessage(db, message(text), options), null);
+  }
+  db.link = async () => true;
+  assert.match(await processMessage(db, message('vincular ' + 'a'.repeat(32)), options), /está vinculado/);
+  assert.equal(await processMessage(db, { ...message('resumo'), timestamp: '1' }, options), null);
   assert.equal(db.writes.length, 0);
 });
 test('summary states the all-time scope and supports negative balances', async () => {
@@ -95,5 +121,34 @@ test('sender awaits a confirmed Graph response and never accepts HTTP success wi
   await send('5511999990000', 'Teste');
   assert.equal(call.url, 'https://graph.facebook.com/v99.0/123/messages');
   assert.equal(JSON.parse(call.options.body).text.body, 'Teste');
+  await send('5511999990000', { text: 'Proposta para conferir', code: 'abcdef123456' });
+  const interactive = JSON.parse(call.options.body);
+  assert.equal(interactive.type, 'interactive');
+  assert.equal(interactive.interactive.body.text, 'Proposta para conferir');
+  assert.deepEqual(interactive.interactive.action.buttons.map(button => button.reply), [
+    { id: 'confirm:abcdef123456', title: 'Confirmar' },
+    { id: 'cancel:abcdef123456', title: 'Cancelar' },
+  ]);
   await assert.rejects(createSender(config, async () => new Response('{}'))('5511999990000', 'Teste'));
+});
+
+test('numbered menu displays local date and time and only saves after option 1', async () => {
+  const db = store();
+  const run = text => processMessage(db, message(text), options);
+  const reply = await run('Receita Serviço R$ 210');
+  assert.match(reply.text, /Data do lançamento: 07\/11\/2026 · Proposta às 22:00/);
+  assert.match(reply.text, /Toque em Confirmar ou Cancelar/);
+  assert.match(await run('2'), /Envie o lançamento completo/);
+  assert.match(await run('1'), /Não há lançamento pendente/);
+  await run('Receita Serviço R$ 211');
+  assert.match(await run('0'), /cancelado/);
+  assert.equal(db.writes.length, 0);
+  await run('Receita Serviço R$ 212');
+  const older = { ...message('1'), timestamp: String(now.getTime() / 1000 - 1) };
+  assert.match(await processMessage(db, older, options), /anterior/);
+  assert.equal(db.writes.length, 0);
+  assert.match(await run('1'), /Registro em 07\/11\/2026 às 22:00/);
+  assert.match(await run('1'), /Não há lançamento pendente/);
+  assert.equal(db.writes.length, 1);
+  assert.equal(db.writes[0].transaction.valor, '212.00');
 });

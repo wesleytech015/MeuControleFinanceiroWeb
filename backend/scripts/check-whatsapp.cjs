@@ -1,4 +1,4 @@
-// Read-only preflight. Does not print secrets, migrate, send messages or enable services.
+// Verificação preliminar de somente leitura. Não exibe segredos, executa migrações, envia mensagens nem ativa serviços.
 require('../config/environment').loadEnvironment();
 const { configuration } = require('../whatsapp/transport');
 const { configuration: geminiConfiguration } = require('../assistant/gemini');

@@ -1,5 +1,5 @@
-// Only fixed labels and numeric codes may leave the signed status webhook.
-// Never log the payload, message ID, recipient, provider text or credentials.
+// O webhook de status assinado só pode expor rótulos fixos e códigos numéricos.
+// Nunca registre o corpo da requisição, o ID da mensagem, o destinatário, o texto do provedor ou credenciais.
 function deliveryFailures(body, phoneNumberId) {
   if (body?.object !== 'whatsapp_business_account') return [];
   const result = [];
