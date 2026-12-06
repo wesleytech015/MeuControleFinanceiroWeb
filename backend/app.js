@@ -28,6 +28,11 @@ app.use('/api', loginRoutes);
 app.use('/api/usuarios', usuariosRoutes);
 app.use('/api', require('./routes/recuperacaoRoutes'));
 app.use('/api/transacoes', transacoesRoutes);
+app.get('/api/relatorios/financeiro', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+}, require('./middlewares/autenticar'),
+require('./services/financialReport').reportHandler({ query: (...args) => require('./database/conexao').query(...args) }));
 
 const { configuration } = require('./whatsapp/transport');
 const { createRepository } = require('./whatsapp/repository');

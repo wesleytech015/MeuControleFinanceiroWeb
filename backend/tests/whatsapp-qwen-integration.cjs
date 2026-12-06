@@ -1,4 +1,4 @@
-// Opt-in local rehearsal: disposable PostgreSQL, real application SQL/HTTP, simulated providers.
+// Ensaio local com ativação explícita: PostgreSQL descartável, SQL e HTTP reais da aplicação e provedores simulados.
 const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');
 const {randomBytes,createHmac}=require('node:crypto');const {spawnSync}=require('node:child_process');
 const backend=path.resolve(__dirname,'..');const root=path.resolve(backend,'..');
@@ -43,10 +43,10 @@ async function main(){
  await webhook('consent','ia ativar');check('consentimento Qwen persistido',(await pool.query('SELECT ai_provider FROM whatsapp_links')).rows[0].ai_provider==='qwen');
  await webhook('proposal','paguei vinte e cinco reais e noventa no almoço');check('proposta sem gravação antes de confirmar',(await pool.query('SELECT count(*) FROM movimentacoes')).rows[0].count==='0');
  check('uma chamada pelo adaptador Qwen simulado',providerCalls===1);
- const code=/confirmar ([a-f0-9]{12})/.exec(replies.at(-1))[1];
+ assert.match(replies.at(-1).text, /Toque em Confirmar ou Cancelar/);
  await webhook('proposal','paguei vinte e cinco reais e noventa no almoço');check('reentrega não repete IA',providerCalls===1);
  await webhook('wrong','confirmar 000000000000');check('código errado não grava',(await pool.query('SELECT count(*) FROM movimentacoes')).rows[0].count==='0');
- await webhook('confirm','confirmar '+code);await webhook('confirm','confirmar '+code);
+ await webhook('confirm','1');await webhook('confirm','1');
  const records=await pool.query('SELECT valor::text,usuario_id FROM movimentacoes');check('confirmação e reentrega resultam em uma gravação exata',records.rowCount===1&&records.rows[0].valor==='25.90'&&records.rows[0].usuario_id===a.usuario.id);
  const result=await request('/transacoes','GET',undefined,a.token);check('API reflete despesa e saldo negativo',result.body.despesas===25.9&&result.body.saldo===-25.9);
  check('outra conta não vê a movimentação',(await request('/transacoes','GET',undefined,b.token)).body.transacoes.length===0);

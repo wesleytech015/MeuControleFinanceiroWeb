@@ -4,7 +4,7 @@ function tokens(text) {
   return [...new Set(text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]+/g) || [])]
     .filter(token => token.length > 2 && !stop.has(token));
 }
-// Small, reviewed corpus: deterministic lexical retrieval, no embedding API or private records.
+// Corpus pequeno e revisado, com busca lexical determinística, sem API de embeddings nem registros privados.
 function retrieve(query, corpus = documents) {
   const terms = tokens(query);
   if (!terms.length) return [];

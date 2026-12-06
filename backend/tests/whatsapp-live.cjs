@@ -1,5 +1,5 @@
-// Explicit opt-in: local validation PostgreSQL only, using the application account.
-// Every table gets a random namespace; existing tables and records are untouched.
+// Execução com ativação explícita, apenas no PostgreSQL local de validação e com a conta da aplicação.
+// Cada tabela recebe um namespace aleatório, preservando as tabelas e os registros existentes.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -43,7 +43,7 @@ async function main() {
     await applySchema(baseSchema);
     await applySchema(fs.readFileSync(path.join(__dirname, '../database/migrations/20261109_whatsapp.postgresql.sql'), 'utf8'));
     const rawPool = new Pool(options);
-    // Only identifiers change in this fixture. Run the real repository SQL and transactions.
+    // A configuração de teste altera apenas os identificadores e executa o SQL e as transações reais do repositório.
     const mapped = connection => ({
       query: (sql, params) => connection.query(mapSql(sql), params),
       release: () => connection.release(),
@@ -89,16 +89,16 @@ async function main() {
     const command = envelope('compra 15 reais frutas');
     await post(command);
     check(await count() === 0, 'Proposta não pode gravar.');
-    const code = /confirmar ([a-f0-9]{12})/.exec(replies.at(-1))[1];
+    assert.match(replies.at(-1).text, /Toque em Confirmar ou Cancelar/);
     await post(command);
     check(await count() === 0, 'Reentrega de proposta não pode gravar.');
-    const confirmation = envelope(`confirmar ${code}`);
+    const confirmation = envelope('1');
     const concurrent = await Promise.all([post(confirmation), post(confirmation)]);
     check(concurrent.every(r => r.status === 200), 'Reentregas concorrentes aceitas.');
     check(await count() === 1, 'Confirmação concorrente grava exatamente uma vez.');
     const { rows: saved } = await pool.query('SELECT usuario_id,valor,categoria FROM movimentacoes');
     check(saved[0].usuario_id === user.id && saved[0].valor === '15.00' && saved[0].categoria === 'Alimentação', 'Valor e proprietário persistidos.');
-    await post(envelope(`confirmar ${code}`));
+    await post(envelope('1'));
     check(await count() === 1, 'Código já consumido não grava novamente.');
     await post(envelope('resumo', '5511999992222'));
     check(!replies.at(-1).includes('15,00'), 'Número não vinculado não recebe resumo.');

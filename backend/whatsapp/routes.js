@@ -20,12 +20,12 @@ function createWhatsAppRouter({ config, repository, authenticate, assistant = nu
       for (const failure of deliveryFailures(req.body, config.phoneNumberId)) onDeliveryFailure(failure);
       for (const message of messages(req.body, config.phoneNumberId)) {
         await repository.receive(message, (store, input) => processMessage(store, input, { timeZone: config.timeZone, assistant, aiProvider }));
-        // Await the network call before ending the invocation; no detached background work.
+        // Aguarde a chamada de rede antes de encerrar a execução, sem deixar tarefas pendentes em segundo plano.
         await repository.deliver(message, send);
       }
       res.sendStatus(200);
     } catch {
-      // Retry reuses the persisted reply and never repeats the financial write.
+      // Uma nova tentativa reutiliza a resposta armazenada, sem gravar novamente o lançamento financeiro.
       res.status(503).json({ erro: 'Não foi possível processar a mensagem agora.' });
     }
   });
