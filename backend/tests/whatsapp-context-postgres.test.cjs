@@ -16,7 +16,7 @@ test('PostgreSQL: conversation survives restart, is bounded and isolated; correc
       for (const file of ['schema.postgresql.sql', 'migrations/20261109_whatsapp.postgresql.sql', 'migrations/20261114_whatsapp_ia.postgresql.sql', 'migrations/20261118_whatsapp_context.postgresql.sql']) {
         await pool.query(fs.readFileSync(path.join(__dirname, '../database', file), 'utf8'));
       }
-      // Applying the additive migration twice is safe in the disposable database.
+      // É seguro aplicar duas vezes a migração aditiva no banco descartável.
       await pool.query(fs.readFileSync(path.join(__dirname, '../database/migrations/20261118_whatsapp_context.postgresql.sql'), 'utf8'));
       const ids = [];
       for (let i = 0; i < 2; i++) ids.push((await pool.query('INSERT INTO usuarios(nome,email,senha) VALUES($1,$2,$3) RETURNING id', ['Context test', `context-${i}@example.invalid`, 'unused-fixture'])).rows[0].id);

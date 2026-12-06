@@ -6,8 +6,8 @@ function today(now = new Date(), timeZone = 'America/Sao_Paulo') {
   const part = key => parts.find(item => item.type === key).value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
-// Calendar arithmetic uses UTC only after resolving the user's local date.
-// Monday starts the week; the exclusive bound is tomorrow, excluding future entries.
+// Os cálculos de calendário usam UTC somente após determinar a data local do usuário.
+// A semana começa na segunda-feira. O intervalo termina antes de amanhã, excluindo lançamentos futuros.
 function currentPeriod(period, now = new Date(), timeZone = 'America/Sao_Paulo') {
   const date = today(now, timeZone);
   const start = new Date(date + 'T00:00:00Z');

@@ -2,8 +2,8 @@ const { randomBytes } = require('node:crypto');
 const { HELP, parseCommand, money, draftReply, localTime, DRAFT_TTL_MS, DRAFT_MENU } = require('./commands');
 const { continuation } = require('../assistant/context');
 
-// The repository executes this handler inside the same transaction as the inbox journal.
-// No login token or conversation state is kept in the function instance.
+// O repositório executa este manipulador na mesma transação que registra a mensagem recebida.
+// A instância da função não armazena tokens de login nem o estado da conversa.
 async function processMessage(store, message, { now = new Date(), timeZone = 'America/Sao_Paulo', assistant = null, aiProvider = 'gemini', confirmationCode = () => randomBytes(6).toString('hex') } = {}) {
   const providerName = aiProvider === 'qwen' ? 'Alibaba Cloud Qwen' : 'Google Gemini';
   const timestamp = Number(message.timestamp) * 1000;
@@ -110,7 +110,7 @@ async function processMessage(store, message, { now = new Date(), timeZone = 'Am
         return result.text;
       }
       if (result.kind !== 'draft') return HELP;
-      // The provider is never allowed to create a confirm command or save directly.
+      // O provedor não pode criar comandos de confirmação nem salvar dados diretamente.
       command = result;
       remember = true;
     } catch { return 'Assistente indisponível. Nada foi gravado. Use os comandos de receita/despesa ou tente mais tarde.'; }

@@ -19,7 +19,7 @@ function createQwen(config, request = fetch) {
           messages: [{ role: 'system', content: system + '\nRetorne exclusivamente JSON.' }, { role: 'user', content: JSON.stringify(input) }],
           response_format: { type: 'json_object' }, max_tokens: 1024 }),
       });
-      // No automatic retries: quota errors and failures must not multiply provider calls.
+      // O cliente não faz novas tentativas automaticamente, para evitar chamadas adicionais ao provedor após erros de cota ou outras falhas.
       if (!response.ok) throw new Error('provider');
       const body = await response.json();
       const candidate = body.choices?.[0];
@@ -28,7 +28,7 @@ function createQwen(config, request = fetch) {
       if (typeof text !== 'string' || !text || text.length > 12000) throw new Error('invalid');
       return JSON.parse(text);
     } catch {
-      // Never propagate provider bodies, keys or prompts to callers/logs.
+      // Nunca repasse corpos de resposta, chaves ou prompts do provedor ao código chamador ou aos logs.
       throw new Error('Assistente indisponível. Use os comandos de receita/despesa ou tente mais tarde.');
     } finally { clearTimeout(timer); }
   };

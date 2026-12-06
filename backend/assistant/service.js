@@ -50,7 +50,7 @@ function createAssistant(generate) {
       || !Array.isArray(value.fontes) || !value.fontes.length || value.fontes.length > 3) throw new Error('Resposta sem fontes válidas.');
     const sources = [...new Set(value.fontes)].map(id => chunks.find(doc => doc.id === id));
     if (sources.some(source => !source)) throw new Error('Fonte fora do contexto recuperado.');
-    // Display reviewed application text only: model prose cannot introduce external answers.
+    // Exiba apenas textos revisados da aplicação. O texto gerado pelo modelo não pode introduzir respostas externas.
     return { kind: 'reply', text: `Sobre o aplicativo: ${sources.map(source => source.texto).join(' \n')}\nFontes: ${sources.map(s => `${s.id} — ${s.titulo} (${s.versao})`).join('; ')}.` };
   };
 }

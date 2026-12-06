@@ -1,5 +1,5 @@
-// Explicit opt-in: local validation PostgreSQL only, using the application account.
-// Every table gets a random namespace; existing tables and records are untouched.
+// Execução com ativação explícita, apenas no PostgreSQL local de validação e com a conta da aplicação.
+// Cada tabela recebe um namespace aleatório, preservando as tabelas e os registros existentes.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -43,7 +43,7 @@ async function main() {
     await applySchema(baseSchema);
     await applySchema(fs.readFileSync(path.join(__dirname, '../database/migrations/20261109_whatsapp.postgresql.sql'), 'utf8'));
     const rawPool = new Pool(options);
-    // Only identifiers change in this fixture. Run the real repository SQL and transactions.
+    // A configuração de teste altera apenas os identificadores e executa o SQL e as transações reais do repositório.
     const mapped = connection => ({
       query: (sql, params) => connection.query(mapSql(sql), params),
       release: () => connection.release(),
